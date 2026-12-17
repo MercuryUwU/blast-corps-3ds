@@ -10,7 +10,8 @@ Donations are very much appreciated, but never required: ☕ [ko-fi.com/mercuryu
 
 ## Download
 
-- [Download 0.3 from Releases](../../releases/latest) (`.cia` for FBI and `.3dsx` for the Homebrew Launcher), or [directly from this repo](downloads/BlastCorps-3DS-v0.3.zip).
+- [Download 0.3 (.zip, 4.6 MB)](https://github.com/MercuryUwU/blast-corps-3ds/raw/main/downloads/BlastCorps-3DS-v0.3.zip): `.cia` for FBI and `.3dsx` for the Homebrew Launcher. Also on the [Releases page](../../releases/latest).
+- [Download only the .cia (2.9 MB)](https://github.com/MercuryUwU/blast-corps-3ds/raw/main/downloads/BlastCorps3DS.cia): a direct link, so it also works with FBI's *Remote Install* (scan a QR code of this link).
 
 **No game is included.** You need your own Blast Corps (USA) (Rev 1) ROM, dumped from your own cartridge. Please don't ask for ROMs or post them in issues.
 
