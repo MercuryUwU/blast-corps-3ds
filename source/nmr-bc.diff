@@ -1,0 +1,307 @@
+diff --git a/librecomp/src/dp.cpp b/librecomp/src/dp.cpp
+index 6780921..1e452f2 100644
+--- a/librecomp/src/dp.cpp
++++ b/librecomp/src/dp.cpp
+@@ -45,7 +45,16 @@ extern "C" void osDpSetStatus_recomp(uint8_t* rdram, recomp_context* ctx) {
+     update_bit(rdp_state, ctx->r4, RDPStatusBit::Freeze);
+     update_bit(rdp_state, ctx->r4, RDPStatusBit::Flush);
+     const bool frozen = (rdp_state & freeze) != 0;
++#ifdef RECOMP_BC_FULLSYNC
++    // Blast Corps' scheduler freezes the RDP at every swap and clears it a
++    // retrace later only once the VI shows the new framebuffer; holding the
++    // DP completion over it (as Banjo-Tooie needs) stalls its first level.
++    // The desktop build doesn't hold it either.
++    (void)was_frozen; (void)frozen;
++    if (false) {
++#else
+     if (frozen != was_frozen) {
++#endif
+         ultramodern::set_dp_frozen(frozen);
+     }
+ }
+diff --git a/librecomp/src/pi.cpp b/librecomp/src/pi.cpp
+index 7c8f2d2..df0fdb3 100644
+--- a/librecomp/src/pi.cpp
++++ b/librecomp/src/pi.cpp
+@@ -82,7 +82,7 @@ void recomp::do_rom_read(uint8_t* rdram, gpr ram_address, uint32_t physical_addr
+     // TODO use word copies when possible
+ 
+     // TODO handle misaligned DMA
+-    assert((physical_addr & 0x1) == 0 && "Only PI DMA from aligned ROM addresses is currently supported");
++    physical_addr &= ~1u;   // Blast Corps reads from odd ROM addresses (its desktop runtime rounds down too)
+     assert((ram_address & 0x7) == 0 && "Only PI DMA to aligned RDRAM addresses is currently supported");
+     if (rom_stream_open) {
+         // Through a buffer in pieces, then a byte at a time as below (RDRAM
+diff --git a/librecomp/src/sp.cpp b/librecomp/src/sp.cpp
+index ae0f44f..348d6fe 100644
+--- a/librecomp/src/sp.cpp
++++ b/librecomp/src/sp.cpp
+@@ -33,7 +33,13 @@ extern "C" void osSpTaskStartGo_recomp(uint8_t* rdram, recomp_context* ctx) {
+         dump_file.write(ram_unswapped.get(), ram_size);
+         dump_frame = false;
+     }
++#ifdef RECOMP_BC_FULLSYNC
++    // Blast Corps: the OSScTask's flags sit 8 bytes before its OSTask; only a list with OS_SC_SWAPBUFFER (0x40) reports the RDP done.
++    const bool full_sync = (MEM_W(-0x8, ctx->r4) & 0x40) != 0;
++    ultramodern::submit_rsp_task(rdram, ctx->r4, full_sync);
++#else
+     ultramodern::submit_rsp_task(rdram, ctx->r4);
++#endif
+ }
+ 
+ extern "C" void osSpTaskYield_recomp(uint8_t* rdram, recomp_context* ctx) {
+diff --git a/ultramodern/CMakeLists.txt b/ultramodern/CMakeLists.txt
+index f5b4262..4a68be1 100644
+--- a/ultramodern/CMakeLists.txt
++++ b/ultramodern/CMakeLists.txt
+@@ -17,6 +17,7 @@ add_library(ultramodern STATIC
+     "${CMAKE_CURRENT_SOURCE_DIR}/src/renderer_context.cpp"
+     "${CMAKE_CURRENT_SOURCE_DIR}/src/rsp.cpp"
+     "${CMAKE_CURRENT_SOURCE_DIR}/src/savestate.cpp"
++    "${CMAKE_CURRENT_SOURCE_DIR}/src/savestate_fs.cpp"
+     "${CMAKE_CURRENT_SOURCE_DIR}/src/scheduling.cpp"
+     "${CMAKE_CURRENT_SOURCE_DIR}/src/task_win32.cpp"
+     "${CMAKE_CURRENT_SOURCE_DIR}/src/threadqueue.cpp"
+diff --git a/ultramodern/include/ultramodern/ultramodern.hpp b/ultramodern/include/ultramodern/ultramodern.hpp
+index c0a18f4..112c092 100644
+--- a/ultramodern/include/ultramodern/ultramodern.hpp
++++ b/ultramodern/include/ultramodern/ultramodern.hpp
+@@ -195,6 +195,8 @@ void set_entrypoint_thread();
+ bool is_entrypoint_thread();
+ bool is_game_thread();
+ void submit_rsp_task(RDRAM_ARG PTR(OSTask) task);
++// Blast Corps: full_sync false = a partial list (no OS_SC_SWAPBUFFER), which sends no DP completion.
++void submit_rsp_task(RDRAM_ARG PTR(OSTask) task, bool full_sync);
+ void send_si_message();
+ // The RDP's freeze bit changed (osDpSetStatus): while it is set, a finished
+ // display list's DP completion is held, and it is sent when the bit clears.
+diff --git a/ultramodern/src/events.cpp b/ultramodern/src/events.cpp
+index 90e44b9..70ff9fa 100644
+--- a/ultramodern/src/events.cpp
++++ b/ultramodern/src/events.cpp
+@@ -30,6 +30,7 @@ void ultramodern::events::set_callbacks(const ultramodern::events::callbacks_t&
+ struct SpTaskAction {
+     OSTask task;
+     std::chrono::high_resolution_clock::time_point submitted;
++    bool full_sync = true;   // Blast Corps: only a list whose OSScTask has OS_SC_SWAPBUFFER reports the RDP done
+ };
+ 
+ struct ScreenUpdateAction {
+@@ -336,6 +337,7 @@ struct HeldTask {
+     uint32_t kind;          // 0 graphics, 1 asynchronous audio, 2 other RSP task (by address)
+     uint32_t task_addr;     // kind 2: the OSTask's RDRAM address
+     OSTask task;            // kinds 0, 1: the copy
++    bool full_sync = true;  // kind 0
+ };
+ static std::vector<HeldTask> held_tasks;
+ static std::atomic_uint32_t audio_submitted = 0;
+@@ -460,7 +462,50 @@ void gfx_thread_func(uint8_t* rdram, moodycamel::LightweightSemaphore* thread_re
+         Action action;
+         if (events_context.action_queue.wait_dequeue_timed(action, 1ms)) {
+             // Determine the action type and act on it
+-            if (const auto* task_action = std::get_if<SpTaskAction>(&action)) {
++            if (const auto* task_action_in = std::get_if<SpTaskAction>(&action)) {
++                const SpTaskAction* task_action = task_action_in;
++                // Blast Corps draws a frame with several lists (its menus: background, the L3D menu lines, then the
++                // overlay with the frame's only FULLSYNC). rt64-3ds presents each list it draws as a whole frame and
++                // skips lists without a FULLSYNC, so the lists without OS_SC_SWAPBUFFER are held here and drawn with
++                // the frame's last one, through a root list in RDRAM that calls each in turn.
++                static std::vector<OSTask> partial_lists;
++                static SpTaskAction combined_action;
++                if (!task_action->full_sync) {
++                    // In levels, every other frame the game builds a small list (a box of 12 untextured
++                    // triangles, func_8024B8F4) in a local array on its main thread's stack (0x80310D80 to
++                    // 0x80312D80) and moves on once the RSP has taken it. Held for the frame's last list,
++                    // its stack memory has been reused by then: drawn from that garbage it covered the scene
++                    // with black triangles and their depth (missing vehicles and patches of ground).
++                    // Left out here; the scene draws complete without it (emulator, attract-mode levels).
++                    const uint32_t dp = (uint32_t)task_action->task.t.data_ptr;
++                    if (dp >= 0x80310D80u && dp < 0x80312D80u) {
++                        gfx_inflight--;
++                        continue;
++                    }
++                    if (partial_lists.size() >= 8) partial_lists.erase(partial_lists.begin());
++                    partial_lists.push_back(task_action->task);
++                    gfx_inflight--;
++                    continue;
++                }
++                if (!partial_lists.empty()) {
++                    // 0x809FF000: 4 KB between the patches' memory (ends ~0x8088A4A0) and the recomp heap (0x80A00000).
++                    constexpr uint32_t kRoot = 0x809FF000u;
++                    uint32_t* w = reinterpret_cast<uint32_t*>(rdram + (kRoot - 0x80000000u));
++                    size_t n = 0;
++                    for (const OSTask& t : partial_lists) {
++                        w[n++] = 0x06000000u;                                  // G_DL, push (F3D/F3DEX/F3DEX2 all 0x06... in GBI0/1: 0x06)
++                        w[n++] = (uint32_t)t.t.data_ptr & 0x00FFFFFFu;
++                    }
++                    w[n++] = 0x06000000u;
++                    w[n++] = (uint32_t)task_action->task.t.data_ptr & 0x00FFFFFFu;
++                    w[n++] = 0xB8000000u;                                      // G_ENDDL (GBI0/1)
++                    w[n++] = 0;
++                    combined_action = *task_action;
++                    combined_action.task.t.data_ptr = (PTR(u64))kRoot;
++                    combined_action.task.t.data_size = (uint32_t)(n * 4);
++                    partial_lists.clear();
++                    task_action = &combined_action;
++                }
+                 // The RSP's part of the task was reported complete when it was submitted (submit_rsp_task);
+                 // the RDP's part follows the renderer below (report_list_drawn, unless the renderer reported it
+                 // sooner), so the game won't start another graphics task before this one is drawn. Games usually
+@@ -472,7 +517,7 @@ void gfx_thread_func(uint8_t* rdram, moodycamel::LightweightSemaphore* thread_re
+                 ultramodern::extensions::on_displaylist_submitted(displaylist);
+ 
+                 [[maybe_unused]] auto renderer_start = std::chrono::high_resolution_clock::now();
+-                list_drawn_reported = false;
++                list_drawn_reported = !task_action->full_sync;   // no DP completion for a partial list
+                 current_list_wait_us = static_cast<uint32_t>(
+                     std::chrono::duration_cast<std::chrono::microseconds>(renderer_start - task_action->submitted).count());
+                 renderer_context->send_dl(&task_action->task);
+@@ -666,7 +711,7 @@ extern "C" PTR(void) osViGetCurrentFramebuffer() {
+ static void start_held_task(RDRAM_ARG const HeldTask& h) {
+     if (h.kind == 0) {
+         gfx_inflight++;
+-        events_context.action_queue.enqueue(SpTaskAction{ h.task, std::chrono::high_resolution_clock::now() });
++        events_context.action_queue.enqueue(SpTaskAction{ h.task, std::chrono::high_resolution_clock::now(), h.full_sync });
+     }
+     else if (h.kind == 1) {
+         {
+@@ -684,6 +729,10 @@ static void start_held_task(RDRAM_ARG const HeldTask& h) {
+ }
+ 
+ void ultramodern::submit_rsp_task(RDRAM_ARG PTR(OSTask) task_) {
++    ultramodern::submit_rsp_task(PASS_RDRAM task_, true);
++}
++
++void ultramodern::submit_rsp_task(RDRAM_ARG PTR(OSTask) task_, bool full_sync) {
+     OSTask* task = TO_PTR(OSTask, task_);
+ 
+     // A save state is waiting for the RSP and RDP to finish: hold the task
+@@ -693,6 +742,7 @@ void ultramodern::submit_rsp_task(RDRAM_ARG PTR(OSTask) task_) {
+         if (task->t.type == M_GFXTASK) {
+             h.kind = 0;
+             h.task = *task;
++            h.full_sync = full_sync;
+             held_tasks.push_back(h);
+             sp_complete();
+             return;
+@@ -717,7 +767,7 @@ void ultramodern::submit_rsp_task(RDRAM_ARG PTR(OSTask) task_) {
+     // one and reaches the scheduler at its next receive, after it has noted the task as started.
+     if (task->t.type == M_GFXTASK) {
+         gfx_inflight++;
+-        events_context.action_queue.enqueue(SpTaskAction{ *task, std::chrono::high_resolution_clock::now() });
++        events_context.action_queue.enqueue(SpTaskAction{ *task, std::chrono::high_resolution_clock::now(), full_sync });
+         sp_complete();
+         return;
+     }
+diff --git a/ultramodern/src/savestate.cpp b/ultramodern/src/savestate.cpp
+index 1b05514..7049dcf 100644
+--- a/ultramodern/src/savestate.cpp
++++ b/ultramodern/src/savestate.cpp
+@@ -13,6 +13,7 @@
+ 
+ #include "ultramodern/ultramodern.hpp"
+ #include "ultramodern/savestate.hpp"
++#include "ultramodern/savestate_fs.hpp"
+ 
+ // events.cpp, timer.cpp, mesgqueue.cpp
+ bool ultramodern_rsp_idle();
+@@ -249,15 +250,6 @@ std::string slot_path(int slot, bool part) {
+     return g_dir + name;
+ }
+ 
+-void make_dirs(const std::string& path) {
+-    for (size_t i = 1; i <= path.size(); i++) {
+-        if (i == path.size() || path[i] == '/') {
+-            std::string sub = path.substr(0, i);
+-            if (!sub.empty() && sub.back() != ':') mkdir(sub.c_str(), 0777);
+-        }
+-    }
+-}
+-
+ #ifdef UM_SAVESTATES
+ inline uint8_t* stack_top(int slot) { return g_pool[slot].stack + kStackSize; }
+ inline uint8_t* stack_base(int slot) { return g_pool[slot].stack; }
+@@ -324,7 +316,6 @@ void stack_range(int slot, uint32_t sp, uint32_t* lo, uint32_t* hi) {
+     *hi = top;
+ }
+ 
+-bool write_all(FILE* f, const void* p, size_t n) { return n == 0 || fwrite(p, 1, n, f) == n; }
+ bool read_all(FILE* f, void* p, size_t n) { return n == 0 || fread(p, 1, n, f) == n; }
+ 
+ Result do_save(UltraThreadContext* self) {
+@@ -380,38 +371,26 @@ Result do_save(UltraThreadContext* self) {
+     h.page_count = used_pages;
+     h.saved_at = (uint64_t)time(nullptr);
+ 
+-    make_dirs(g_dir);
+     const std::string part = slot_path(g_service_slot, true);
+-    FILE* f = fopen(part.c_str(), "wb");
+-    if (f == nullptr) {
+-        fprintf(stderr, "savestate: cannot write %s (%s)\n", part.c_str(), strerror(errno));
+-        return Result::IoError;
+-    }
+-    static char buf[128 * 1024];
+-    setvbuf(f, buf, _IOFBF, sizeof(buf));
+-    bool ok = write_all(f, &h, sizeof(h)) && write_all(f, threads.data(), threads.size() * sizeof(ThreadRec));
++    const std::string final_path = slot_path(g_service_slot, false);
++    if (!ultramodern_ss_file_begin(g_dir, part)) return Result::IoError;
++    auto put = [](const void* p, size_t n) { return n == 0 || ultramodern_ss_file_write(p, n); };
++    bool ok = put(&h, sizeof(h)) && put(threads.data(), threads.size() * sizeof(ThreadRec));
+     for (size_t i = 0; ok && i < chunks().size(); i++) {
+         const uint32_t hdr[2] = { chunks()[i].tag, (uint32_t)data[i].size() };
+-        ok = write_all(f, hdr, sizeof(hdr)) && write_all(f, data[i].data(), data[i].size());
++        ok = put(hdr, sizeof(hdr)) && put(data[i].data(), data[i].size());
+     }
+     for (size_t t = 0; ok && t < threads.size(); t++) {
+-        ok = write_all(f, (const void*)(uintptr_t)threads[t].lo, threads[t].hi - threads[t].lo);
++        ok = put((const void*)(uintptr_t)threads[t].lo, threads[t].hi - threads[t].lo);
+     }
+-    ok = ok && write_all(f, bitmap.data(), bitmap.size());
++    ok = ok && put(bitmap.data(), bitmap.size());
+     for (size_t p = 0; ok && p < pages; p++) {
+-        if (bitmap[p / 8] & (1u << (p & 7))) ok = write_all(f, g_rdram + p * kPage, kPage);
+-    }
+-    ok = ok && write_all(f, kTrailer, 8);
+-    if (fclose(f) != 0) ok = false;
+-    if (!ok) {
+-        fprintf(stderr, "savestate: writing %s failed (%s)\n", part.c_str(), strerror(errno));
+-        remove(part.c_str());
+-        return Result::IoError;
++        if (bitmap[p / 8] & (1u << (p & 7))) ok = put(g_rdram + p * kPage, kPage);
+     }
+-    const std::string final_path = slot_path(g_service_slot, false);
+-    remove(final_path.c_str());
+-    if (rename(part.c_str(), final_path.c_str()) != 0) {
+-        fprintf(stderr, "savestate: rename to %s failed (%s)\n", final_path.c_str(), strerror(errno));
++    ok = ok && put(kTrailer, 8);
++    // Flushed, closed and renamed into place, on the card for good.
++    if (!ultramodern_ss_file_commit(ok, final_path)) {
++        fprintf(stderr, "savestate: writing %s failed\n", final_path.c_str());
+         return Result::IoError;
+     }
+     fprintf(stderr, "savestate: saved slot %d: %u threads, %u of %u RDRAM pages\n", g_service_slot,
+@@ -420,8 +399,14 @@ Result do_save(UltraThreadContext* self) {
+ }
+ 
+ Result do_load(UltraThreadContext* self) {
+-    const std::string path = slot_path(g_service_slot, false);
++    std::string path = slot_path(g_service_slot, false);
+     FILE* f = fopen(path.c_str(), "rb");
++    if (f == nullptr) {
++        // Power lost between removing the old state and the rename: the
++        // new one is still complete under its .part name (checked below).
++        path = slot_path(g_service_slot, true);
++        f = fopen(path.c_str(), "rb");
++    }
+     if (f == nullptr) return Result::Empty;
+     static char buf[128 * 1024];
+     setvbuf(f, buf, _IOFBF, sizeof(buf));
+@@ -603,7 +588,7 @@ bool pending() { return g_req_op.load() != 0; }
+ bool slot_used(int slot) {
+     if (g_dir.empty()) return false;
+     struct stat st;
+-    return stat(slot_path(slot, false).c_str(), &st) == 0;
++    return stat(slot_path(slot, false).c_str(), &st) == 0 || stat(slot_path(slot, true).c_str(), &st) == 0;
+ }
+ 
+ const char* result_text(Result r) {

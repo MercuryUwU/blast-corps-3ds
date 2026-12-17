@@ -1,0 +1,3 @@
+5fbe9b1 Save states: park external waits (kind 3), wake-ups after a load
+6b130f4 Save states: game threads on a static stack pool, park/snapshot/restore at the idle thread
+10e6bb2 Keep a game thread's profiled function across its waits on the 3DS

@@ -1,0 +1,33 @@
+Blast Corps 3DS v0.3 source notes
+Base: github SlaveOfIDO/blastcorps-recomp b551045 (+submodules). lib/rt64-3ds = oneup03/rt64-3ds 7cfc856
++ rt64-3ds-vs-7cfc856.diff here (includes the Quest 64 v0.4 save-state UI and the Fast3D/L3D GBI, and
+the Blast Corps aspMain HLE variant). NMR: rt64-3ds nmr-patches/apply.sh, savestate patches 0048/0049
+(savestates/), then nmr-bc.diff (diff vs NMR HEAD after those, N64Recomp submodule excluded; includes savestates/persist-fix 0050).
+NMR base = upstream cdf5abb (NOT the blastcorps-recomp fork pointer 957781f: its changes are inside nmr-bc.diff).
+Patches: patches.diff + 3ds_patches.c; make CC=clang LD=ld.lld GBI_DEFINE="-DF3D_OLD -DBC_3DS";
+N64Recomp patches.toml; file_to_c symbol bk_patches_bin.
+Code: N64Recomp us_3ds.toml (trace_mode false) ; RSPRecomp aspMain.us.v11.toml.
+3DS: cmake -S platform/3ds -B build-3ds -G Ninja -DCMAKE_TOOLCHAIN_FILE=<abs>/lib/rt64-3ds/cmake/devkitARM-3ds.cmake
+-DCMAKE_MAKE_PROGRAM=/usr/bin/ninja ; ninja all ; ninja BlastCorps3DS_cia. BC_GPR32 must stay OFF.
+
+v0.3 (2026-12-16): Mercury reported v0.2 still closing after the N64 logo, but the send could not confirm the
+v0.2 .cia install, so the HOME icon was likely still v0.1. v0.3 = v0.2 + version on HOME (publisher "v0.3") and
+on the bottom screen, fatal() message waits for START with no 30 s timeout, savestate persist fix 0050.
+Emulator: .3dsx and installed-title (.3ds made with makerom -f cci from the same rsf) on New and Old 3DS modes boot
+to attract levels, 0 underruns.
+
+v0.2 fixes (v0.1 showed the N64 logo and closed on hardware):
+- Boot crash: the game ends its front-end thread with osDestroyThread, which unwinds the thread with a C++
+  exception; the recompiled C had no unwind tables -> std::terminate. RecompiledFuncs + RecompiledPatches
+  now build with -fexceptions -funwind-tables (platform/3ds/CMakeLists.txt). Any rt64-3ds port whose game
+  destroys threads needs this.
+- Level freeze: initlevel waits for the shadow task (GFX_TASK_ID_SHADOW 0x61F) that BC_3DS skips;
+  patches/gfx.c now posts its completion message.
+- dp.cpp: the RDP freeze hold is off under RECOMP_BC_FULLSYNC (as on desktop).
+- Audio: HLE again, with recomp3ds::aspmain_hle_set_blast_corps(true): BC's aspMain build has its tables
+  0x10 higher (ramp 0xC0, LUT 0xD0) and an additive envelope ramp. Bit-exact vs the recompiled microcode
+  in audio-test (naudio_test HLE=aspmain SISD=1 BC=1 with gen.py/gen2.py/gen3.py tasks).
+- In-level picture: every other frame the game submits a small list built on its main thread's stack
+  (func_8024B8F4); held for the frame's merged lists it was read after the stack was reused and drew
+  garbage black triangles + depth. events.cpp drops partial lists in 0x80310D80-0x80312D80.
+Emulator (Azahar libretro): boot, title, intro, attract-mode levels 30 fps, 0 audio underruns.

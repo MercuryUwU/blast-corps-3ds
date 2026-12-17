@@ -1,0 +1,35 @@
+diff --git a/patches/gfx.c b/patches/gfx.c
+index 05d7525..a88667b 100644
+--- a/patches/gfx.c
++++ b/patches/gfx.c
+@@ -1975,7 +1975,11 @@ RECOMP_PATCH void func_hd_code_8024E4F4(Gfx** arg0, struct FrameContext* arg1, u
+             guMtxCatF(spF0, spB0, spF0);
+             guMtxF2L(spF0, &arg1->unk2C0[sp140]);
+ 
++#ifdef BC_3DS
++            if (1) {   // 3DS: always the blob (the 64x64 silhouette is never drawn there)
++#else
+             if (spAB) {
++#endif
+                 gDPLoadTextureBlock(entry++, OS_PHYSICAL_TO_K0(D_hd_code_802FA940), G_IM_FMT_IA, G_IM_SIZ_8b, 32, 32, 0,
+                                     G_TX_NOMIRROR | G_TX_CLAMP, G_TX_NOMIRROR | G_TX_CLAMP, G_TX_NOMASK, G_TX_NOMASK,
+                                     G_TX_NOLOD, G_TX_NOLOD);
+@@ -2038,6 +2042,18 @@ RECOMP_PATCH void func_hd_code_80258544(struct Texture* arg0, s32 arg1, s32 arg2
+     u16 sp9A;
+     u32 pad;
+ 
++#ifdef BC_3DS
++    // 3DS: the silhouette would go into an off-screen image rt64-3ds doesn't draw; the shadow
++    // quads use the game's own round blob texture instead (func_hd_code_8024E4F4 below).
++    // The game still waits for the shadow task (unconditionally while a level loads), so
++    // report it done at once, as the scheduler would: slot 1 in use, its message queued.
++    {
++        extern u8 g_gfxTaskSlotUsed[5];
++        g_gfxTaskSlotUsed[1] = 1;
++        osSendMesg(&D_hd_code_803153D8, (OSMesg) ((1 << 0x10) | 0x61F), OS_MESG_NOBLOCK);
++    }
++    return;
++#endif
+     entry = &D_hd_code_803650B0[0];
+ 
+     // @recomp: enable extended commands for shadow rendering
