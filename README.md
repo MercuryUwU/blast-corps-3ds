@@ -31,13 +31,6 @@ Your 3DS needs custom firmware (Luma3DS).
 - Sound was too slow in levels (0.2).
 - Missing vehicles/buildings and black patches of ground in levels (0.2).
 
-## Known issues
-- Vehicle shadows are simple round shadows (the real vehicle-shaped shadows need render-to-texture, which the 3DS renderer can't do yet).
-- The motion-blur trail effect is off for the same reason.
-- The picture inside the agent's TV on the mission briefing screen is white (same reason).
-- The picture is 4:3 with black bars at the sides (no widescreen).
-- Old 3DS / 3DS XL / 2DS: not tested on a console, most likely slow.
-
 ## Controls
 
 | 3DS | N64 |
