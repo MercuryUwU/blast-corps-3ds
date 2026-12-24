@@ -59,6 +59,13 @@ Open a [bug report](../../issues/new?template=bug_report.yml) with your 3DS mode
 - **Blast Corps (N64)** ⬅ this repo
 - [Hybrid Heaven (N64)](https://github.com/MercuryUwU/hybrid-heaven-3ds)
 - [Chase H.Q. II (Genesis)](https://github.com/MercuryUwU/chase-hq-2-3ds)
+- [007 The World Is Not Enough (N64)](https://github.com/MercuryUwU/007-the-world-is-not-enough-3ds)
+- [1080 Snowboarding (N64)](https://github.com/MercuryUwU/1080-snowboarding-3ds)
+- [Super Robot Taisen 64 (N64)](https://github.com/MercuryUwU/super-robot-taisen-64-3ds)
+- [Final Fantasy (NES)](https://github.com/MercuryUwU/final-fantasy-3ds)
+- [Sonic The Hedgehog (Genesis)](https://github.com/MercuryUwU/sonic-the-hedgehog-3ds)
+- [Sonic The Hedgehog 2 (Genesis)](https://github.com/MercuryUwU/sonic-the-hedgehog-2-3ds)
+- [Digimon Rumble Arena (PS1)](https://github.com/MercuryUwU/digimon-rumble-arena-3ds)
 
 ## Credits and licenses
 
