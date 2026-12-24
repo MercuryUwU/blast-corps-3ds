@@ -1,6 +1,6 @@
 # Blast Corps for 3DS
 
-> **Version 0.3.** Blast Corps (N64, USA Rev 1) running natively on New 3DS / New 2DS XL at 30 fps. Not an emulator: the game's code is recompiled into a 3DS app (blastcorps-recomp + rt64-3ds).
+> **Version 1.0.** Blast Corps (N64, USA Rev 1) running natively on New 3DS / New 2DS XL at 30 fps. Not an emulator: the game's code is recompiled into a 3DS app (blastcorps-recomp + rt64-3ds).
 
 ![cover](images/cover.png)
 
@@ -10,7 +10,7 @@ Donations are very much appreciated, but never required: ☕ [ko-fi.com/mercuryu
 
 ## Download
 
-- [Download 0.3 from Releases](../../releases/latest) (`.cia` for FBI and `.3dsx` for the Homebrew Launcher), or [directly from this repo](downloads/BlastCorps-3DS-v0.3.zip).
+- [Download 1.0 from Releases](../../releases/latest) (`.cia` for FBI and `.3dsx` for the Homebrew Launcher), or [directly from this repo](downloads/BlastCorps-3DS-v1.0.zip).
 
 **No game is included.** You need your own Blast Corps (USA) (Rev 1) ROM, dumped from your own cartridge. Please don't ask for ROMs or post them in issues.
 
@@ -18,9 +18,10 @@ Donations are very much appreciated, but never required: ☕ [ko-fi.com/mercuryu
 Your 3DS needs custom firmware (Luma3DS).
 1. Copy the `3ds` folder to the root of your SD card.
 2. Put your Blast Corps (USA) (Rev 1) ROM (.z64/.v64/.n64, any name) in `/3ds/BlastCorps/` (or `/roms/n64/`).
-3. Install `BlastCorps3DS.cia` with FBI, or start the .3dsx from the Homebrew Launcher. The HOME Menu shows **v0.3** under the name.
+3. Install `BlastCorps3DS.cia` with FBI, or start the .3dsx from the Homebrew Launcher. The HOME Menu shows **v1.0** under the name.
 
-## New in 0.3
+## New in 1.0
+- First full release: the same build as 0.3, with a new version number.
 - The version is shown on the HOME Menu and on the bottom screen at start.
 - Save states (SELECT, Game page) are written safely so they survive a power-off.
 - If the game ever hits an error, the message stays on the bottom screen until you press START, and the reason is written to `/3ds/BlastCorps/log.txt`.

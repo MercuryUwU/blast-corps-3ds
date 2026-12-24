@@ -186,7 +186,7 @@ int main(int argc, char** argv) {
     desc.rom_room_mb = 8;
     desc.controller_pak = ultramodern::input::Pak::RumblePak;
 
-    desc.render.game_name = "Blast Corps v0.3";
+    desc.render.game_name = "Blast Corps v1.0";
     desc.render.gbi = rt64_3ds::Gbi::F3D;       // F3D + L3D 2.0D (Blast Corps)
     desc.render.vi_width = 320;
     desc.render.vi_height = 240;

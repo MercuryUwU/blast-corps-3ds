@@ -57,11 +57,11 @@ target_link_options(BlastCorps3DS PRIVATE "-Wl,-Map,${CMAKE_CURRENT_BINARY_DIR}/
 rt64_3ds_check_patch_ram(BlastCorps3DS "${BC_ROOT}/patches/patches.map")
 
 set(BC_TITLE "Blast Corps")
-set(BC_DESCRIPTION "Blast Corps for 3DS v0.3 - native port")
+set(BC_DESCRIPTION "Blast Corps for 3DS v1.0 - native port")
 add_3dsx(BlastCorps3DS TITLE "${BC_TITLE}" DESCRIPTION "${BC_DESCRIPTION}"
          ICON "${CMAKE_CURRENT_LIST_DIR}/icon.png")
 include("${RT64_3DS_DIR}/cmake/Cia.cmake")
 add_cia(BlastCorps3DS RSF "${RT64_3DS_DIR}/cia/template.rsf" TITLE "${BC_TITLE}" PRODUCT "BLASTCORPS-3DS" UNIQUEID 0xF8C64
-        ICON "${CMAKE_CURRENT_LIST_DIR}/icon.png" DESCRIPTION "${BC_DESCRIPTION}" AUTHOR "v0.3"
+        ICON "${CMAKE_CURRENT_LIST_DIR}/icon.png" DESCRIPTION "${BC_DESCRIPTION}" AUTHOR "v1.0"
         BANNER_CGFX "${CMAKE_CURRENT_LIST_DIR}/banner.cgfx" BANNER_WAV "${CMAKE_CURRENT_LIST_DIR}/banner.wav"
         OLD3DS_MODE 80MB)

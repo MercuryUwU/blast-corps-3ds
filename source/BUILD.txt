@@ -31,3 +31,5 @@ v0.2 fixes (v0.1 showed the N64 logo and closed on hardware):
   (func_8024B8F4); held for the frame's merged lists it was read after the stack was reused and drew
   garbage black triangles + depth. events.cpp drops partial lists in 0x80310D80-0x80312D80.
 Emulator (Azahar libretro): boot, title, intro, attract-mode levels 30 fps, 0 audio underruns.
+
+v1.0 (2026-12-24): the v0.3 build with only the version number changed.
