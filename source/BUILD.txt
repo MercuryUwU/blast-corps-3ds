@@ -2,7 +2,7 @@ Blast Corps 3DS v0.3 source notes
 Base: github SlaveOfIDO/blastcorps-recomp b551045 (+submodules). lib/rt64-3ds = oneup03/rt64-3ds 7cfc856
 + rt64-3ds-vs-7cfc856.diff here (includes the Quest 64 v0.4 save-state UI and the Fast3D/L3D GBI, and
 the Blast Corps aspMain HLE variant). NMR: rt64-3ds nmr-patches/apply.sh, savestate patches 0048/0049
-(savestates/), then nmr-bc.diff (diff vs NMR HEAD after those, N64Recomp submodule excluded; includes savestates/persist-fix 0050).
+(git am nmr/*.patch), then nmr-bc.diff (diff vs NMR HEAD after those, N64Recomp submodule excluded; includes savestates/persist-fix 0050).
 NMR base = upstream cdf5abb (NOT the blastcorps-recomp fork pointer 957781f: its changes are inside nmr-bc.diff).
 Patches: patches.diff + 3ds_patches.c; make CC=clang LD=ld.lld GBI_DEFINE="-DF3D_OLD -DBC_3DS";
 N64Recomp patches.toml; file_to_c symbol bk_patches_bin.
